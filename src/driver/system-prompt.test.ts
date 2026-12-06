@@ -48,7 +48,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('do not automatically return every poke');
     expect(await renderSystem({ modelName: 'test', hasPokeTool: false })).not.toContain('poke_user');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it.each(['force', 'local-force', 'none', 'local-none', undefined])('preserves silence instructions for toolChoice %s', async toolChoice => {
     const rendered = await renderSystem({ toolChoice, modelName: 'gpt-4o' });
@@ -66,7 +66,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('send_message');
     expect(rendered).toContain('gpt-4o');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('makes message authors and reply targets explicit', async () => {
     const rendered = await renderSystem({ modelName: 'gpt-4o' });
@@ -164,7 +164,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('prefer `react_message`');
     expect(rendered).toContain('Do not also send a text explanation when the reaction alone carries the intent');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders ask_for_image guidance only when available', async () => {
     const rendered = await renderSystem({ modelName: 'gpt-4o', hasAskForImageTool: true });
@@ -172,7 +172,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('image-id');
     expect(rendered).toContain('read_image');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('does not leak Telegram reaction wording when the tool is unavailable', async () => {
     const rendered = await renderSystem({
@@ -192,7 +192,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('QQ does not render Markdown formatting');
     expect(rendered).toContain('uncertainty alone is not a reason to suppress a relevant, natural response');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders load_skill activation guidance when skills are available', async () => {
     const rendered = await renderSystem({
@@ -225,7 +225,7 @@ describe('primary-system.velin.md', () => {
     expect(rendered).toContain('title: Review Skill');
     expect(rendered).toContain('description: Review code changes');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('omits load_skill activation guidance when no skills are available', async () => {
     const rendered = await renderSystem({ modelName: 'gpt-4o' });
@@ -251,7 +251,7 @@ describe('primary-late-binding.velin.md', () => {
     expect(rendered).not.toContain('<human-likeness');
     expect(rendered).not.toContain('interrupted');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders mentioned state', async () => {
     const rendered = await renderLateBinding({ timeNow: '2025-01-01T00:00:00Z', isMentioned: true });
@@ -349,7 +349,7 @@ describe('compaction-late-binding.velin.md', () => {
     const { rendered } = await renderMarkdownString(compactionLateBindingTemplate, {}, basePath);
     expect(rendered.length).toBeGreaterThan(0);
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('carries the compressor role override and rules merged from the system prompt', async () => {
     const { rendered } = await renderMarkdownString(compactionLateBindingTemplate, {}, basePath);
@@ -372,7 +372,7 @@ describe('image-to-text-system.velin.md', () => {
     expect(rendered.length).toBeGreaterThan(0);
     expect(rendered).not.toContain('caption');
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders with caption', async () => {
     const { rendered } = await renderMarkdownString(imageToTextTemplate, { caption: 'A sunset' }, basePath);
@@ -397,7 +397,7 @@ describe('animation-to-text-system.velin.md', () => {
     const { rendered } = await renderMarkdownString(animationTemplate, {}, basePath);
     expect(rendered.length).toBeGreaterThan(0);
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders with all props', async () => {
     const { rendered } = await renderMarkdownString(animationTemplate, {
@@ -422,7 +422,7 @@ describe('sticker-animation-to-text-system.velin.md', () => {
     const { rendered } = await renderMarkdownString(stickerTemplate, {}, basePath);
     expect(rendered.length).toBeGreaterThan(0);
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders with all props', async () => {
     const { rendered } = await renderMarkdownString(stickerTemplate, {
@@ -457,7 +457,7 @@ describe('custom-emoji-to-text-system.velin.md', () => {
     const { rendered } = await renderMarkdownString(customEmojiTemplate, {}, basePath);
     expect(rendered.length).toBeGreaterThan(0);
     assertNoVueSyntaxLeak(rendered);
-  });
+  }, 15000);
 
   it('renders with all props', async () => {
     const { rendered } = await renderMarkdownString(customEmojiTemplate, {

@@ -5,6 +5,7 @@ import type { DriverSignal, SchedulerState, TurnState } from './turn-state';
 import type { RenderedContext } from '../rendering/types';
 
 const TYPING_VALIDITY_MS = 6000;
+const IDLE_LOG_INTERVAL_MS = 30_000;
 
 /*
  * Driver 调度架构
@@ -350,6 +351,7 @@ export const createDriverScheduler = (
   let offlineVersion = 0;
   // null 表示本轮没有自动上线资格。
   let offlineVersionAtStart: number | null = null;
+  let lastIdleLog: { reason: string; atMs: number } | undefined;
   const stateController = createSchedulerStateController(state, {
     maxDelayMs: options.maxDelayMs,
     now,
@@ -416,9 +418,31 @@ export const createDriverScheduler = (
    * idle 结束当前等待，wait 约定下一次判断，interrupt 通知活动 Turn 收尾，
    * start 则占住 chat loop，把这一轮交给 runner。
    */
-  const applyDecision = (decision: SchedulingDecision, cause: SchedulingCause): void => {
+  const logIdleIfDue = (reason: string, cause: SchedulingCause, snapshot: SchedulingSnapshot): void => {
+    const nowMs = now();
+    if (lastIdleLog?.reason === reason && nowMs - lastIdleLog.atMs < IDLE_LOG_INTERVAL_MS) return;
+    lastIdleLog = { reason, atMs: nowMs };
+    options.log.withFields({
+      chatId: scope.chatId,
+      cause,
+      reason,
+      running: snapshot.running,
+      offline: snapshot.offline,
+      rcLen: snapshot.rc.length,
+      lastProcessedMs: snapshot.lastProcessedMs,
+      latestExternalMs: latestExternalEventMs(snapshot.rc, 0),
+      debounceWaiting: snapshot.debounceWaiting,
+      replyBatchDeadlineMs: snapshot.replyBatchDeadlineMs,
+      activeRunInterruptCursorMs: snapshot.activeRunInterruptCursorMs,
+      focusMode: snapshot.focusMode,
+    }).log('Scheduler idle');
+  };
+
+  const applyDecision = (decision: SchedulingDecision, cause: SchedulingCause, snapshot: SchedulingSnapshot): void => {
+    if (decision.type !== 'idle') lastIdleLog = undefined;
     switch (decision.type) {
     case 'idle':
+      logIdleIfDue(decision.reason, cause, snapshot);
       notifyDebounceStopped();
       if (decision.resetBatch) {
         stateController.resetIdleBatch();
@@ -476,9 +500,13 @@ export const createDriverScheduler = (
    * 到这里以后走的都是同一段“拍快照、做判断、执行答案”。
    */
   const evaluateAndApply = (cause: SchedulingCause): void => {
-    if (stopped) return;
-    const decision = evaluateScheduling(readSnapshot(), cause, now(), options);
-    applyDecision(decision, cause);
+    if (stopped) {
+      options.log.withFields({ chatId: scope.chatId, cause }).warn('Scheduler evaluation skipped: stopped');
+      return;
+    }
+    const snapshot = readSnapshot();
+    const decision = evaluateScheduling(snapshot, cause, now(), options);
+    applyDecision(decision, cause, snapshot);
   };
 
   /** 新 RC 到这里时已经写入 scope，接下来会重新判断它是否值得一次回复。 */

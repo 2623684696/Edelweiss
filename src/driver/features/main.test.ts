@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { createMainTurnFeatures } from './main';
 import { createPromptFeature } from './prompt';
+import { createReactionFeature } from './reaction';
 import type { MainTurnFeatureDeps } from './types';
 import { createTurnContext } from '../turn-features';
 import { createDefaultTurnCapabilities, type TurnState } from '../turn-state';
@@ -179,5 +180,48 @@ describe('createMainTurnFeatures', () => {
       'failure',
       'cleanup',
     ]);
+  });
+
+  it('bounds Telegram reaction refreshes and falls back to cached emojis on timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const deps = createDeps();
+      deps.refreshAllowedReactionEmojis = vi.fn(() => new Promise<string[]>(() => {}));
+      deps.getAllowedReactionEmojis = vi.fn(() => ['👍', '❤️']);
+      const feature = createReactionFeature(deps);
+      const ctx = createTurnContext({
+        abortController: new AbortController(),
+        capabilities: createDefaultTurnCapabilities('main'),
+        reactionEmojis: [], trs: [], rcAtStart: [], entries: [], system: '', tools: [],
+      } as unknown as TurnState);
+
+      const pending = feature.prepareCapabilities!(ctx);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await pending;
+
+      expect(ctx.turn.reactionEmojis).toEqual(['👍', '❤️']);
+      expect(deps.log.warn).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rethrows when the turn signal aborts during reaction refresh', async () => {
+    const deps = createDeps();
+    const controller = new AbortController();
+    deps.refreshAllowedReactionEmojis = vi.fn(() => new Promise<string[]>(() => {}));
+    deps.getAllowedReactionEmojis = vi.fn(() => ['👍']);
+    const feature = createReactionFeature(deps);
+    const ctx = createTurnContext({
+      abortController: controller,
+      capabilities: createDefaultTurnCapabilities('main'),
+      reactionEmojis: [], trs: [], rcAtStart: [], entries: [], system: '', tools: [],
+    } as unknown as TurnState);
+
+    const pending = feature.prepareCapabilities!(ctx);
+    controller.abort(new Error('turn aborted'));
+
+    await expect(pending).rejects.toThrow('turn aborted');
+    expect(deps.getAllowedReactionEmojis).not.toHaveBeenCalled();
   });
 });

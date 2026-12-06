@@ -18,6 +18,10 @@ Key design goals: KV Cache friendly (append-only history, static system prompt, 
 
 ## Current Progress
 
+The deployed systemd service is `prism.service` (formerly `edelweiss.service`). Its `ExecStart` override uses `/usr/bin/node /home/Ris/Edelweiss/node_modules/tsx/dist/cli.mjs watch src/index.ts`, preserving the dev watch workflow without depending on pnpm store/cache paths that can disappear after package-manager maintenance. Inspect runtime logs with `sudo journalctl -u prism`.
+
+Main-turn Telegram reaction refreshes have a 10-second total wait bound with cached-emoji fallback, so a pending GramJS RPC during reconnect cannot hold the chat's running state indefinitely. Turn aborts still unwind through normal cleanup. Scheduler idle decisions include state snapshots (same-reason logs throttled to 30 seconds per chat); evaluations after stop emit warnings.
+
 Synced upstream `rehuactor` through `15654ab`: pending @mentions bypass reply debounce and ordinary outgoing messages allow up to 512 UTF-8 bytes. Local poke, image2 authorization, QQ media handling, and persona customizations remain intact. The Driver's QQ private-memory callback now reuses the tool-provider contract, including the required user ID; runtime access restrictions are unchanged.
 
 Telegram supports mention-gated `/poke`: `/poke@bot_username`, or `/poke` combined with a canonical username/ID mention of the bot, becomes the shared `service/poke` event in live ingress. The Telegram command menu lists `/poke` with an explicit-mention reminder. Bare commands, other-target mentions, forwards, self/bot senders, quoted/code entities and blocked users cannot produce a poke. It uses normal Driver scheduling without forcing a response or waking offline chats; outbound `poke_user` remains QQ-only.
