@@ -184,7 +184,6 @@ export const createDriver = (config: DriverConfig, deps: {
     const chatLoopBlocked = signal(false);
     const failedRc = signal<RenderedContext | null>(null);
     const focusMode = signal(false);
-    let offlineCommandVersion = 0;
     const scheduler = createSchedulerState();
 
     // --- Skills state ---
@@ -264,8 +263,9 @@ export const createDriver = (config: DriverConfig, deps: {
       capabilities: TurnState['capabilities'],
       reactionEmojis: string[] = [],
       sendMessageTurnFlags?: SendMessageTurnFlags,
+      reviewContext?: { rc: RenderedContext; afterMs: number },
     ): CahciuaTool[] => {
-      return createToolsForCapabilities(toolProviderDeps(), capabilities, reactionEmojis, sendMessageTurnFlags);
+      return createToolsForCapabilities(toolProviderDeps(), capabilities, reactionEmojis, sendMessageTurnFlags, reviewContext);
     };
 
     let nextTurnId = 1;
@@ -316,7 +316,6 @@ export const createDriver = (config: DriverConfig, deps: {
     const createMainTurn = (
       rcAtStart: RenderedContext,
       abortController: AbortController,
-      wasOfflineAtStart: boolean,
     ): TurnState => ({
       id: `main-${Date.now()}-${nextTurnId++}`,
       kind: 'main',
@@ -337,8 +336,6 @@ export const createDriver = (config: DriverConfig, deps: {
       loadedSkills: new Set(),
       reactionEmojis: [],
       flags: {
-        wasOfflineAtStart,
-        offlineCommandVersionAtStart: offlineCommandVersion,
         interruptedByInput: false,
         sendMessageWasLengthLimited: false,
         modelStayedSilent: false,
@@ -347,15 +344,16 @@ export const createDriver = (config: DriverConfig, deps: {
     });
 
     // Scheduler 已经占用 chat loop，异步 LLM Turn 的启动由此函数负责。
-    const executeLlmCall = ({ rcAtStart, wasOffline }: StartedTurnInfo) => {
+    const executeLlmCall = ({ rcAtStart }: StartedTurnInfo) => {
       void (async () => {
         const stepAbortController = new AbortController();
         let turn: TurnState | undefined;
         let lifecycleStarted = false;
         try {
-          turn = createMainTurn(rcAtStart, stepAbortController, wasOffline);
+          turn = createMainTurn(rcAtStart, stepAbortController);
           turn.scope.activeTurn = turn;
           schedulerController.attachAbortController(stepAbortController);
+          const reviewContext = { rc: rcAtStart, afterMs: lastProcessedMs() };
           const features = createMainTurnFeatures({
             chatId,
             getChatName,
@@ -373,7 +371,7 @@ export const createDriver = (config: DriverConfig, deps: {
             loadTRs,
             loadTurnResponses: deps.loadTurnResponses,
             persistTurnResponse: deps.persistTurnResponse,
-            createCapabilityTools,
+            createCapabilityTools: (capabilities, emojis, flags) => createCapabilityTools(capabilities, emojis, flags, reviewContext),
             createSendMessageTurnFlags,
             lastTRInterrupted,
             schedulerController,
@@ -406,8 +404,7 @@ export const createDriver = (config: DriverConfig, deps: {
             // 生命周期尚未启动时，此分支负责直接收尾。finishTurn 会释放
             // 运行状态，并显式检查等待中的输入。
             if (turn?.scope.activeTurn === turn && turn) turn.scope.activeTurn = null;
-            const returnOnline = wasOffline && turn?.flags.offlineCommandVersionAtStart === offlineCommandVersion;
-            schedulerController.finishTurn(stepAbortController, Boolean(returnOnline));
+            schedulerController.finishTurn(stepAbortController, false);
           }
         }
       })();
@@ -429,6 +426,7 @@ export const createDriver = (config: DriverConfig, deps: {
       initialDelayMs,
       typingExtendMs,
       maxDelayMs,
+      interruptInFlight: chatConfig.interruptInFlight,
       startTurn: executeLlmCall,
       isContextEligible: chatConfig.tools.image2?.only
         ? hasAuthorizedImage2Request
@@ -607,7 +605,6 @@ export const createDriver = (config: DriverConfig, deps: {
       compactionMeta,
       chatLoopBlocked,
       focusMode,
-      get offlineCommandVersion() { return offlineCommandVersion; },
       scheduler,
       activeTurn: null,
       updateRenderedContext: newRC => {
@@ -616,7 +613,6 @@ export const createDriver = (config: DriverConfig, deps: {
         schedulerController.onContextUpdated();
       },
       setOfflineMode: value => {
-        offlineCommandVersion++;
         schedulerController.setOffline(value);
       },
       extendDebounce: () => schedulerController.extendDebounce(),

@@ -14,10 +14,7 @@ export const createCleanupFeature = (deps: MainTurnFeatureDeps): DriverFeature =
       deps.log.withError(err).withFields({ chatId: deps.chatId }).warn('Failed to refresh lastTRInterrupted');
     }
     turn.scope.activeTurn = null;
-    const returnOnline = turn.flags.wasOfflineAtStart
-      && turn.flags.offlineCommandVersionAtStart === turn.scope.offlineCommandVersion;
-    deps.schedulerController.finishTurn(turn.abortController, returnOnline);
-    if (returnOnline) {
+    if (deps.schedulerController.finishTurn(turn.abortController, ctx.completedNormally)) {
       deps.log.withFields({ chatId: deps.chatId }).log('Offline mode: auto-returning to online after response');
     }
   },

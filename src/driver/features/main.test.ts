@@ -31,6 +31,7 @@ const createDeps = (): MainTurnFeatureDeps => ({
     },
     primaryApiFormat: 'openai-chat',
     systemFiles: [],
+    interruptInFlight: true,
     compaction: {
       maxContextEstTokens: 100_000,
       workingWindowEstTokens: 50_000,
